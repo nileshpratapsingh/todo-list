@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Todo List — Tailwind + jQuery</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"
+        integrity="sha256-3gJwYp9qJbQ6D6v6j0V4f4aZkQ5h6b4p2q5Rk2b5g6U=" crossorigin="anonymous"></script>
+    <style>
+        .tasks-list::-webkit-scrollbar {
+            height: 8px;
+        }
+
+        .tasks-list::-webkit-scrollbar-thumb {
+            background: rgba(100, 116, 139, .4);
+            border-radius: 8px;
+        }
+    </style>
+</head>
+
+<body class="bg-gradient-to-r from-sky-500 to-amber-100 min-h-screen flex items-center justify-center p-6">
+    <div class="w-full max-w-3xl bg-white/80 backdrop-blur rounded-2xl shadow-lg p-6">
+        <header class="flex items-center justify-between mb-4">
+            <h1 class="text-2xl font-extrabold text-slate-800">My Todo List</h1>
+            <div class="text-sm text-slate-500">Built with <span class="font-medium">Tailwind</span> + <span
+                    class="font-medium">jQuery</span></div>
+        </header>
+
+        <div class="flex gap-3 mb-4">
+            <input id="new-task" type="text" placeholder="Add a new task and press Enter or click Add"
+                class="flex-1 px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-300" />
+            <button id="add-btn"
+                class="px-4 py-3 rounded-xl bg-amber-500 text-white font-semibold hover:bg-amber-600">Add</button>
+        </div>
+
+        <div class="flex items-center justify-between mb-4">
+            <div class="flex gap-2">
+                <button class="filter-btn px-3 py-1 rounded-full text-sm border" data-filter="all">All</button>
+                <button class="filter-btn px-3 py-1 rounded-full text-sm border" data-filter="active">Active</button>
+                <button class="filter-btn px-3 py-1 rounded-full text-sm border"
+                    data-filter="completed">Completed</button>
+            </div>
+            <div class="flex gap-2 items-center text-sm text-slate-500">
+                <span id="remaining">0</span> remaining •
+                <button id="clear-completed" class="ml-2 text-xs px-2 py-1 rounded border">Clear completed</button>
+            </div>
+        </div>
+
+        <div class="tasks-list max-h-96 overflow-auto divide-y divide-slate-100 rounded-md border border-slate-100">
+            <ul id="tasks" class="p-2"></ul>
+        </div>
+
+        <footer class="mt-4 text-xs text-slate-500">Tip: Double-click a task to edit it. Press <kbd
+                class="px-1 rounded bg-slate-100">Enter</kbd> to save edit or <kbd
+                class="px-1 rounded bg-slate-100">Esc</kbd> to cancel.</footer>
+    </div>
+
+    <script>
+        $(function () {
+            const STORAGE_KEY = 'todo_tasks_v1';
+            let tasks = [];
+            let filter = 'all';
+
+            function load() {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                tasks = raw ? JSON.parse(raw) : [];
+            }
+
+            function save() {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+            }
+
+            function uid() {
+                return 't_' + Math.random().toString(36).slice(2, 9);
+            }
+
+            function addTask(text) {
+                const t = { id: uid(), text: text.trim(), done: false };
+                tasks.unshift(t);
+                save();
+                render();
+            }
+
+            function updateTask(id, fields) {
+                tasks = tasks.map(task => task.id === id ? Object.assign({}, task, fields) : task);
+                save();
+                render();
+            }
+
+            function removeTask(id) {
+                tasks = tasks.filter(t => t.id !== id);
+                save();
+                render();
+            }
+
+            function clearCompleted() {
+                tasks = tasks.filter(t => !t.done);
+                save();
+                render();
+            }
+
+            function render() {
+                const $list = $('#tasks').empty();
+                const visible = tasks.filter(t => {
+                    if (filter === 'active') return !t.done;
+                    if (filter === 'completed') return t.done;
+                    return true;
+                });
+
+                if (visible.length === 0) {
+                    $list.append(`<li class="p-6 text-center text-slate-400">No tasks — add one above ✨</li>`);
+                } else {
+                    visible.forEach(t => {
+                        const item = $(
+                            `<li class="flex items-center gap-3 p-3 hover:bg-slate-50" data-id="${t.id}">
+                <input type="checkbox" class="task-check w-4 h-4" ${t.done ? 'checked' : ''} />
+                <div class="flex-1">
+                  <div class="task-text ${t.done ? 'line-through text-slate-400' : 'text-slate-800'} truncate">${escapeHtml(t.text)}</div>
+                  <input class="edit-input hidden w-full mt-1 p-1 rounded border text-sm" value="${escapeHtmlAttr(t.text)}" />
+                </div>
+                <div class="flex gap-2 items-center">
+                  <button class="edit-btn text-xs px-2 py-1 rounded border">Edit</button>
+                  <button class="delete-btn text-xs px-2 py-1 rounded border text-red-600">Delete</button>
+                </div>
+              </li>`
+                        );
+                        $list.append(item);
+                    });
+                }
+
+                $('#remaining').text(tasks.filter(t => !t.done).length);
+
+                $('.filter-btn').removeClass('bg-amber-500 text-white border-amber-500').addClass('border');
+                $(`.filter-btn[data-filter="${filter}"]`).addClass('bg-amber-500 text-white border-amber-500').removeClass('border');
+            }
+
+            function escapeHtml(str) {
+                return $('<div/>').text(str).html();
+            }
+            function escapeHtmlAttr(str) { return str.replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+            $('#add-btn').on('click', function () {
+                const val = $('#new-task').val();
+                if (!val.trim()) return $('#new-task').focus();
+                addTask(val);
+                $('#new-task').val('').focus();
+            });
+
+            $('#new-task').on('keydown', function (e) {
+                if (e.key === 'Enter') { $('#add-btn').click(); }
+            });
+
+            $('#tasks').on('change', '.task-check', function () {
+                const id = $(this).closest('li').data('id');
+                updateTask(id, { done: this.checked });
+            });
+
+            $('#tasks').on('click', '.delete-btn', function () {
+                const id = $(this).closest('li').data('id');
+                if (confirm('Delete this task?')) removeTask(id);
+            });
+
+            $('#tasks').on('click', '.edit-btn', function () {
+                const $li = $(this).closest('li');
+                startEdit($li);
+            });
+
+            $('#tasks').on('dblclick', '.task-text', function () {
+                const $li = $(this).closest('li');
+                startEdit($li);
+            });
+
+            function startEdit($li) {
+                $li.find('.task-text').addClass('hidden');
+                const $input = $li.find('.edit-input').removeClass('hidden').focus();
+                const id = $li.data('id');
+                const val = $input.val();
+                $input.val('').val(val);
+
+                $input.off('keydown.edit keydown.blur');
+                $input.on('keydown.edit', function (e) {
+                    if (e.key === 'Enter') {
+                        finishEdit($li, $(this).val());
+                    } else if (e.key === 'Escape') {
+                        cancelEdit($li);
+                    }
+                });
+
+                $input.on('blur.edit', function () { finishEdit($li, $(this).val()); });
+            }
+
+            function finishEdit($li, newText) {
+                const id = $li.data('id');
+                if (!newText.trim()) {
+                    if (confirm('Text is empty — delete task?')) removeTask(id);
+                    else cancelEdit($li);
+                    return;
+                }
+                updateTask(id, { text: newText.trim() });
+            }
+
+            function cancelEdit($li) {
+                $li.find('.edit-input').addClass('hidden');
+                $li.find('.task-text').removeClass('hidden');
+            }
+
+            $('.filter-btn').on('click', function () {
+                filter = $(this).data('filter');
+                render();
+            });
+
+            $('#clear-completed').on('click', function () { clearCompleted(); });
+
+            load();
+            render();
+
+            window._todo = { addTask, updateTask, removeTask, clearCompleted, render };
+        });
+    </script>
+</body>
+
+</html>
